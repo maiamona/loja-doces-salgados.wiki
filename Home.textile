@@ -1,0 +1,523 @@
+Welcome to the loja-doces-salgados wiki!
+Isso aparece tanto no GET quanto no POST e PUT.
+
+Use:
+
+CREATE TABLE produtos (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    nome VARCHAR(150) NOT NULL,
+    preco DECIMAL(10,2) NOT NULL,
+    categoria VARCHAR(100) NOT NULL,
+    descricao TEXT,
+    imagem VARCHAR(255),
+    ativo TINYINT(1) NOT NULL DEFAULT 1
+);
+3. Tabela pedidos
+
+A rota pedidos.js utiliza:
+
+id
+numero
+nome_cliente
+telefone
+email
+endereco
+cidade
+pagamento
+observacoes
+subtotal
+entrega
+total
+status
+data_pedido
+
+A própria rota lista esses campos no GET.
+
+Use:
+
+CREATE TABLE pedidos (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    numero VARCHAR(50) NOT NULL,
+    nome_cliente VARCHAR(150) NOT NULL,
+    telefone VARCHAR(30) NOT NULL,
+    email VARCHAR(150),
+    endereco VARCHAR(255) NOT NULL,
+    cidade VARCHAR(100),
+    pagamento VARCHAR(50) NOT NULL,
+    observacoes TEXT,
+    subtotal DECIMAL(10,2) NOT NULL DEFAULT 0,
+    entrega DECIMAL(10,2) NOT NULL DEFAULT 0,
+    total DECIMAL(10,2) NOT NULL DEFAULT 0,
+    status VARCHAR(50) DEFAULT 'Pendente',
+    data_pedido TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+O status é particularmente importante porque sua rota permite:
+
+Pendente
+Em preparação
+Saiu para entrega
+Entregue
+Cancelado
+
+A rota valida exatamente esses valores.
+
+4. Tabela itens_pedido
+
+A rota insere:
+
+pedido_id
+produto_id
+nome_produto
+preco
+quantidade
+subtotal
+
+Use:
+
+CREATE TABLE itens_pedido (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    pedido_id INT NOT NULL,
+    produto_id INT NOT NULL,
+    nome_produto VARCHAR(150) NOT NULL,
+    preco DECIMAL(10,2) NOT NULL,
+    quantidade INT NOT NULL,
+    subtotal DECIMAL(10,2) NOT NULL,
+
+    CONSTRAINT fk_itens_pedido_pedido
+        FOREIGN KEY (pedido_id)
+        REFERENCES pedidos(id)
+        ON DELETE CASCADE,
+
+    CONSTRAINT fk_itens_pedido_produto
+        FOREIGN KEY (produto_id)
+        REFERENCES produtos(id)
+        ON DELETE RESTRICT
+);
+
+Isso também explica aquele erro que você encontrou anteriormente ao tentar apagar um produto que já estava associado a um pedido: sua estrutura usa ON DELETE RESTRICT para produto_id. A própria rota agora verifica o histórico antes de decidir se elimina ou apenas desativa o produto.
+
+5. Tabela faturas
+
+A rota faturas.js utiliza:
+
+id
+numero_fatura
+pedido_id
+data_emissao
+nome_cliente
+telefone
+email
+endereco
+cidade
+pagamento
+subtotal
+entrega
+total
+
+Use:
+
+CREATE TABLE faturas (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    numero_fatura VARCHAR(50) NOT NULL UNIQUE,
+    pedido_id INT NOT NULL,
+    data_emissao DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    nome_cliente VARCHAR(150) NOT NULL,
+    telefone VARCHAR(30) NOT NULL,
+    email VARCHAR(150),
+    endereco VARCHAR(255) NOT NULL,
+    cidade VARCHAR(100),
+    pagamento VARCHAR(50) NOT NULL,
+    subtotal DECIMAL(10,2) NOT NULL DEFAULT 0,
+    entrega DECIMAL(10,2) NOT NULL DEFAULT 0,
+    total DECIMAL(10,2) NOT NULL DEFAULT 0,
+
+    CONSTRAINT fk_faturas_pedido
+        FOREIGN KEY (pedido_id)
+        REFERENCES pedidos(id)
+        ON DELETE RESTRICT
+);
+
+A rota verifica inclusive se já existe uma fatura para determinado pedido_id antes de criar outra.
+
+6. Tabela itens_fatura
+
+A rota utiliza:
+
+fatura_id
+produto_id
+nome_produto
+quantidade
+preco_unitario
+subtotal
+
+Use:
+
+CREATE TABLE itens_fatura (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    fatura_id INT NOT NULL,
+    produto_id INT NOT NULL,
+    nome_produto VARCHAR(150) NOT NULL,
+    quantidade INT NOT NULL,
+    preco_unitario DECIMAL(10,2) NOT NULL,
+    subtotal DECIMAL(10,2) NOT NULL,
+
+    CONSTRAINT fk_itens_fatura_fatura
+        FOREIGN KEY (fatura_id)
+        REFERENCES faturas(id)
+        ON DELETE CASCADE,
+
+    CONSTRAINT fk_itens_fatura_produto
+        FOREIGN KEY (produto_id)
+        REFERENCES produtos(id)
+        ON DELETE RESTRICT
+);
+7. Tabela usuarios
+
+E agora adicionamos a tabela que ainda não existia:
+
+CREATE TABLE usuarios (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    nome VARCHAR(100) NOT NULL,
+    email VARCHAR(150) NOT NULL UNIQUE,
+    senha VARCHAR(255) NOT NULL,
+    tipo VARCHAR(20) NOT NULL DEFAULT 'cliente',
+    criado_em TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+8. POSTMAN — Produtos
+GET — listar produtos
+GET
+http://localhost:3000/api/produtos
+
+A rota retorna somente produtos com:
+
+ativo = 1
+
+e ordena por id DESC.
+
+GET — buscar produto
+GET
+http://localhost:3000/api/produtos/1
+
+Troque 1 pelo ID desejado.
+
+A rota utiliza:
+
+GET /api/produtos/:id
+
+POST — cadastrar produto
+
+Aqui existe um detalhe importante: sua rota utiliza Multer e upload.single('imagem'), portanto devemos usar form-data, não raw JSON.
+
+No Postman:
+
+POST
+http://localhost:3000/api/produtos
+
+Body → form-data
+
+Key	Type	Value
+nome	Text	Bolo de Chocolate
+preco	Text	15000
+categoria	Text	Bolos
+descricao	Text	Bolo de chocolate delicioso
+imagem	File	selecionar imagem
+
+A rota salva a imagem em:
+
+/uploads/...
+
+e grava o caminho na coluna imagem.
+
+PUT — atualizar produto
+PUT
+http://localhost:3000/api/produtos/1
+
+Também deve ser:
+
+Body → form-data
+
+nome = Bolo de Chocolate Grande
+preco = 18000
+categoria = Bolos
+descricao = Bolo de chocolate atualizado
+
+Se quiser trocar a imagem:
+
+imagem = [File]
+
+Sua rota possui dois comportamentos: atualizar sem nova imagem ou atualizar incluindo uma nova imagem.
+
+DELETE — produto
+DELETE
+http://localhost:3000/api/produtos/1
+
+Sua lógica é interessante:
+
+Sem histórico
+
+O produto é realmente apagado:
+
+DELETE FROM produtos
+Com histórico
+
+Ele não é apagado.
+
+Apenas:
+
+ativo = 0
+
+Isso é feito justamente para preservar os pedidos antigos.
+
+9. POSTMAN — Pedidos
+GET — todos os pedidos
+GET
+http://localhost:3000/api/pedidos
+
+A rota transforma os dados do MySQL para o formato esperado pelo Angular.
+
+GET — pedido por ID
+GET
+http://localhost:3000/api/pedidos/1
+
+Além dos dados do cliente, retorna também os itens do pedido.
+
+POST — criar pedido
+POST
+http://localhost:3000/api/pedidos
+
+Body → raw → JSON
+
+{
+    "numero": "PED-0001",
+    "cliente": {
+        "nome": "João Manuel",
+        "telefone": "923000000",
+        "email": "joao@gmail.com",
+        "endereco": "Rua Principal",
+        "cidade": "Luanda",
+        "pagamento": "Transferência",
+        "observacoes": "Entregar à tarde"
+    },
+    "itens": [
+        {
+            "produto": {
+                "id": 1,
+                "nome": "Bolo de Chocolate",
+                "preco": 15000
+            },
+            "quantidade": 2
+        }
+    ],
+    "subtotal": 30000,
+    "entrega": 2000,
+    "total": 32000
+}
+
+Sua rota aceita tanto o produto dentro de item.produto quanto algumas propriedades diretamente no item.
+
+PUT — atualizar status
+
+Esse é um dos endpoints que usamos no painel administrativo:
+
+PUT
+http://localhost:3000/api/pedidos/1/status
+
+Body → raw → JSON
+
+{
+    "status": "Em preparação"
+}
+
+Outros valores válidos:
+
+{
+    "status": "Saiu para entrega"
+}
+
+ou:
+
+{
+    "status": "Entregue"
+}
+
+ou:
+
+{
+    "status": "Cancelado"
+}
+
+Quando o status passa para Entregue, sua própria rota cria automaticamente a fatura e copia os itens do pedido para itens_fatura.
+
+Portanto, não precisamos obrigatoriamente fazer um POST manual da fatura depois de entregar o pedido.
+
+DELETE — apagar pedido
+DELETE
+http://localhost:3000/api/pedidos/1
+
+Sua rota executa:
+
+DELETE FROM pedidos
+WHERE id = ?
+
+Como itens_pedido está com ON DELETE CASCADE na estrutura que propus, os itens associados serão eliminados junto com o pedido.
+
+10. POSTMAN — Faturas
+GET — todas as faturas
+GET
+http://localhost:3000/api/faturas
+
+GET — fatura por ID
+GET
+http://localhost:3000/api/faturas/1
+
+Esse endpoint retorna a fatura e os itens da fatura.
+
+POST — criar fatura manualmente
+POST
+http://localhost:3000/api/faturas
+
+Body:
+
+{
+    "pedido_id": 1
+}
+
+Mas atenção: de acordo com sua rota, o pedido precisa estar:
+
+status = "Entregue"
+
+Caso contrário, ela retorna erro.
+
+E se já existir uma fatura para o pedido, retorna 409.
+
+11. E o PUT e DELETE de faturas?
+
+Aqui temos uma informação importante baseada exatamente nos arquivos que você enviou:
+
+Faturas
+
+Sua faturas.js atualmente possui:
+
+GET /
+GET /:id
+POST /
+
+Não existe:
+
+PUT /:id
+DELETE /:id
+
+Portanto, não devemos criar comandos PUT e DELETE no Postman para faturas, porque atualmente essas rotas não existem no seu backend.
+
+12. E o POSTMAN dos usuários
+
+Como estamos começando agora o sistema de usuários, teremos:
+
+Cadastro
+POST
+http://localhost:3000/api/usuarios/cadastro
+
+Body:
+
+{
+    "nome": "Maria Garcia",
+    "email": "maria@gmail.com",
+    "senha": "123456"
+}
+Login
+POST
+http://localhost:3000/api/usuarios/login
+
+Body:
+
+{
+    "email": "maria@gmail.com",
+    "senha": "123456"
+}
+13. Como eu sugiro guardar tudo no GitHub
+
+Agora que temos as rotas, banco e Postman, podemos organizar o repositório assim:
+
+loja-doces-salgados/
+│
+├── frontend/
+│
+├── backend/
+│   ├── config/
+│   │   └── database.js
+│   │
+│   ├── routes/
+│   │   ├── produtos.js
+│   │   ├── pedidos.js
+│   │   ├── faturas.js
+│   │   └── usuarios.js
+│   │
+│   ├── uploads/
+│   ├── server.js
+│   └── package.json
+│
+├── database/
+│   └── loja_doces_salgados.sql
+│
+├── postman/
+│   └── loja-doces-salgados.postman_collection.json
+│
+└── README.md
+E o arquivo SQL pode conter tudo:
+database/
+└── loja_doces_salgados.sql
+
+Na ordem:
+
+1. CREATE DATABASE
+2. USE banco
+3. CREATE TABLE produtos
+4. CREATE TABLE pedidos
+5. CREATE TABLE itens_pedido
+6. CREATE TABLE faturas
+7. CREATE TABLE itens_fatura
+8. CREATE TABLE usuarios
+
+GET
+http://localhost:3000/api/produtos
+GET
+http://localhost:3000/api/produtos/1
+GET /api/produtos/:id
+POST
+http://localhost:3000/api/produtos
+PUT
+http://localhost:3000/api/produtos/1
+DELETE
+http://localhost:3000/api/produtos/1
+GET
+http://localhost:3000/api/pedidos
+GET
+http://localhost:3000/api/pedidos/1
+POST
+http://localhost:3000/api/pedidos
+PUT
+http://localhost:3000/api/pedidos/1/status
+DELETE
+http://localhost:3000/api/pedidos/1
+DELETE FROM pedidos
+WHERE id = ?
+GET
+http://localhost:3000/api/faturas
+GET
+http://localhost:3000/api/faturas/1
+POST
+http://localhost:3000/api/faturas
+POST
+http://localhost:3000/api/usuarios/cadastro
+POST
+http://localhost:3000/api/usuarios/login
+1. CREATE DATABASE
+2. USE banco
+3. CREATE TABLE produtos
+4. CREATE TABLE pedidos
+5. CREATE TABLE itens_pedido
+6. CREATE TABLE faturas
+7. CREATE TABLE itens_fatura
+8. CREATE TABLE usuarios
+
